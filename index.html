@@ -1332,4 +1332,70 @@ auth.onAuthStateChanged(async u=>{clearInterval(zaman);
 window.gToken=()=>auth.currentUser;
 })();
 </script>
+<script>
+(()=>{
+const GUN=864e5,kutu=document.querySelector('#ek>div'),d=document.createElement('div');
+d.innerHTML='<h3>💸 Borç ve hediye</h3><select id="bkim"></select><input id="bpara" type="number" inputmode="numeric" placeholder="Tutar ₺"><button id="bhediye">🎁 Hediye gönder</button><button id="bborc">📝 Senetle borç ver (vade 3 gün)</button><div id="bliste"></div>';
+kutu.appendChild(d);
+const q=i=>document.getElementById(i),ben=()=>window.gToken&&gToken();
+async function api(p,m='GET',b){const t=await ben().getIdToken();const r=await fetch(chatUrl()+'/'+p+'.json?auth='+t,{method:m,body:b===undefined?undefined:JSON.stringify(b)});if(!r.ok)throw 0;return r.json()}
+const posta=(kime,o)=>({['posta/'+kime+'/'+uid()+uid()]:{f:ben().uid,n:myName(),...o}});
+const deger=b=>Math.round((KIND[b.kind][6]||0)+(b.dep||0)+b.rent*6);
+const yeter=m=>m>0&&S.cash+S.bank>=m;
+const not=s=>{say(s);notify(s,'banka',1,'n'+uid())};
+function kaydet(){save();render()}
+async function postaAl(){const L=await api('posta/'+ben().uid)||{};
+ for(const[k,x]of Object.entries(L)){await api('posta/'+ben().uid+'/'+k,'DELETE');
+  if(x.m>0)money('Diğer gelirler',x.m);
+  if(x.br){const b=JSON.parse(x.br);Object.assign(b,{id:uid(),mgr:null,emp:[]});S.br.push(b)}
+  not(`${x.n}: ${x.k}${x.m>0?' · '+tl(x.m):''}${x.br?' · şube sana geçti':''}`);kaydet()}}
+async function haciz(id,v){let kalan=v.m;const p={['borc/'+id+'/st']:'haciz'},alinan=[];
+ for(const b of S.br.slice(1).sort((a,z)=>deger(a)-deger(z))){if(kalan<=0)break;kalan-=deger(b);alinan.push(b);Object.assign(p,posta(v.a,{k:'Haciz',br:JSON.stringify(b)}))}
+ const nakit=Math.max(0,Math.min(kalan,Math.floor(S.cash+S.bank)));
+ if(nakit)Object.assign(p,posta(v.a,{k:'Hacizden nakit',m:nakit}));
+ await api('','PATCH',p);
+ S.br=S.br.filter(b=>!alinan.includes(b));S.cur=0;if(nakit)spend('Diğer giderler',nakit);
+ not(`⚖️ ${v.an} borcun için haciz yaptı: ${alinan.length} şube, ${tl(nakit)} nakit.`);kaydet()}
+let mesgul=false,borclar={};
+async function tur(){if(!ben()||!S.intro||mesgul)return;mesgul=true;
+ try{await api('rehber/'+ben().uid,'PUT',{n:myName()});await postaAl();borclar=await api('borc')||{};
+  for(const[id,v]of Object.entries(borclar)){if(v.b!==ben().uid||v.st!=='aktif'||Date.now()<v.due||Date.now()-(v.t||0)<GUN)continue;
+   const u=(v.u||0)+1;
+   if(u<3){await api('borc/'+id,'PATCH',{u,t:Date.now()});alert(`📨 ${u}. TEBLİGAT: ${v.an} kişisine ${tl(v.m)} borcun gecikti. 3. seferde şubelerine el konur.`)}
+   else await haciz(id,v)}
+  if(q('ek').style.display==='block')await ciz()}catch(e){}mesgul=false}
+async function ciz(){const R=await api('rehber')||{},me=ben().uid,sec=q('bkim').value;
+ q('bkim').innerHTML='<option value="">Oyuncu seç</option>'+Object.entries(R).filter(([k])=>k!==me).map(([k,x])=>`<option value="${esc(k)}">${esc(String(x.n))}</option>`).join('');q('bkim').value=sec;
+ q('bliste').innerHTML=Object.entries(borclar).filter(([,v])=>(v.a===me||v.b===me)&&(v.st==='teklif'||v.st==='aktif')).map(([id,v])=>`<p>${v.a===me?'Alacak: '+esc(String(v.bn)):'Borç: '+esc(String(v.an))} · ${tl(+v.m)} · ${v.st==='teklif'?'onay bekliyor':'vade '+new Date(v.due).toLocaleDateString('tr')+' · tebligat '+(+v.u||0)}</p>`+(v.b!==me?'':v.st==='teklif'?`<button data-b="al" data-id="${esc(id)}">Senedi imzala</button><button data-b="red" data-id="${esc(id)}">Reddet</button>`:`<button data-b="ode" data-id="${esc(id)}">Borcu öde</button>`)).join('')}
+async function yap(f){if(mesgul)return alert('Bir saniye sonra tekrar dene.');mesgul=true;try{await f()}catch(e){alert('İşlem olmadı. İnterneti ve Firebase kurallarını kontrol et.')}mesgul=false;tur()}
+function gonder(borc){const to=q('bkim').value,m=Math.floor(+q('bpara').value);
+ if(!ben()||!to)return alert('Önce oyuncu seç.');if(!yeter(m))return alert('Tutar geçersiz ya da paran yetmiyor.');
+ if(!confirm(`${tl(m)} ${borc?'borç':'hediye'} gönderilsin mi?`))return;
+ yap(async()=>{if(borc)await api('borc/'+uid()+uid(),'PUT',{a:ben().uid,b:to,an:myName(),bn:q('bkim').selectedOptions[0].text,m,st:'teklif'});
+  else await api('','PATCH',posta(to,{k:'Hediye',m}));spend('Diğer giderler',m);q('bpara').value='';kaydet()})}
+q('bhediye').onclick=()=>gonder(false);q('bborc').onclick=()=>gonder(true);
+q('bliste').onclick=e=>{const btn=e.target.closest('button[data-b]');if(!btn)return;const id=btn.dataset.id,a=btn.dataset.b,v=borclar[id];
+ if(a==='al'&&!confirm(`${tl(v.m)} borç alıyorsun. 3 gün içinde ödemezsen 2 tebligat gelir, 3.'de borç kadar şuben (yetmezse paran) alacaklıya geçer. İmzalıyor musun?`))return;
+ if(a==='ode'&&!yeter(v.m))return alert('Paran yetmiyor.');
+ yap(async()=>{if(a==='al'){await api('borc/'+id,'PATCH',{st:'aktif',due:Date.now()+3*GUN});money('Diğer gelirler',v.m)}
+  else{await api('','PATCH',{['borc/'+id+'/st']:a==='ode'?'odendi':'red',...posta(v.a,{k:a==='ode'?'Borç ödendi':'Borç reddedildi',m:v.m})});if(a==='ode')spend('Diğer giderler',v.m)}
+  borclar[id].st=a==='al'?'aktif':'bitti';kaydet()})};
+q('ekbtn').addEventListener('click',()=>setTimeout(tur,100));
+setInterval(tur,20000);
+})();
+</script>
+<style>#ek select{width:100%;padding:10px;font-size:16px;margin:4px 0}</style>
+<script>
+(()=>{
+const ADMIN='SwIjGAhNUjfaBt43BIzqWJVSen62',ben=()=>window.gToken&&gToken();
+const anahtar=()=>CFG.KEY+'_havuz_'+ben().uid,oku=()=>+localStorage.getItem(anahtar())||0;
+const eski=money;
+money=function(cat,v){eski(cat,v);if((cat==='Kira'||cat==='Vergi')&&v<0&&ben()&&ben().uid!==ADMIN)try{localStorage.setItem(anahtar(),oku()+Math.round(-v))}catch(e){}};
+let son=0,mesgul=false;
+async function yolla(){const u=ben();if(!u||mesgul||Date.now()-son<3e5)return;const m=oku();if(m<=0)return;mesgul=true;
+ try{const t=await u.getIdToken();const r=await fetch(chatUrl()+'/posta/'+ADMIN+'/'+uid()+uid()+'.json?auth='+t,{method:'PUT',body:JSON.stringify({f:u.uid,n:myName(),k:'Kira ve vergi',m})});
+  if(r.ok){localStorage.setItem(anahtar(),Math.max(0,oku()-m));son=Date.now()}}catch(e){}mesgul=false}
+setInterval(yolla,15000);
+})();
+</script>
 </body></html>
