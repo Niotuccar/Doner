@@ -1287,7 +1287,7 @@ async function ciz(){const el=q('yic');try{const[c,l,b]=await Promise.all([oku('
  +'<h3>🏆 Liderlik</h3>'+Object.entries(l).map(([k,x])=>`<p>${esc(String(x.n))} · ${+x.p||0}</p>`+dugme('at',k,'Listeden sil')+dugme('engel',k,'Oyuncuyu engelle')).join('')
  +'<h3>⛔ Engelliler</h3>'+Object.keys(b).map(k=>dugme('ac',k,'Engeli kaldır: '+esc(String(b[k])))).join('')}
  catch(e){el.textContent='Veriler okunamadı. Kuralları kontrol et.'}}
-q('yac').onclick=()=>q('ypanel').hidden=!q('ypanel').hidden;
+q('yac').onclick=async()=>{q('ypanel').hidden=!q('ypanel').hidden;const u=window.gToken&&gToken();if(u&&u.uid===ADMIN){token=await u.getIdToken();q('ygiris').hidden=true;ciz()}};
 q('ygir').onclick=async()=>{try{const r=await fetch('https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key='+KEY,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:q('ymail').value.trim(),password:q('ysifre').value,returnSecureToken:true})});const j=await r.json();
  if(!r.ok||j.localId!==ADMIN)throw 0;token=j.idToken;q('ysifre').value='';q('ygiris').hidden=true;ciz()}catch(e){alert('Giriş başarısız.')}};
 q('yic').onclick=async e=>{const b=e.target.closest('button[data-y]');if(!b)return;const a=b.dataset.y,id=b.dataset.id;
@@ -1300,4 +1300,36 @@ duyuru().then(t=>{if(t)say('📢 '+t)});
 })();
 </script>
 <style>#ek input{width:100%;box-sizing:border-box;margin:4px 0;padding:10px;font-size:16px}</style>
+<div id="gkapi" style="position:fixed;inset:0;z-index:2000;background:#111;color:#fff;display:none;place-content:center;text-align:center;padding:24px">
+<h2>🥙 Döner Ustası</h2><p id="gdurum">Yükleniyor…</p><button id="ggir" style="padding:14px;font-size:17px;border-radius:8px" hidden>Google ile giriş yap</button></div>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script>
+(()=>{
+if(!location.hostname.endsWith('github.io'))return;
+const q=i=>document.getElementById(i),perde=q('gkapi'),yazi=t=>q('gdurum').textContent=t;
+perde.style.display='grid';
+if(!window.firebase){yazi('Giriş sistemi yüklenemedi. İnterneti kontrol edip sayfayı yenile.');return}
+firebase.initializeApp({apiKey:'AIzaSyB8wxfuFjqlAbjSdRkFEiwyPVYJRc_G9-U',authDomain:'doner-sumilator.firebaseapp.com'});
+const auth=firebase.auth();
+const yol=async u=>chatUrl()+'/kayit/'+u.uid+'.json?auth='+await u.getIdToken();
+const al=k=>localStorage.getItem(CFG.KEY+k),koy=(k,v)=>localStorage.setItem(CFG.KEY+k,v);
+async function gonder(u){save();const ts=Date.now();const r=await fetch(await yol(u),{method:'PUT',body:JSON.stringify({ts,j:JSON.stringify(S)})});if(r.ok)koy('_es',ts)}
+function yukle(j){const eski=al('');if(eski)koy('_yedek',eski);save=()=>{};if(j)koy('',j);else localStorage.removeItem(CFG.KEY);location.reload()}
+let zaman=0;
+q('ggir').onclick=()=>auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()).catch(e=>yazi('Giriş olmadı: '+e.code));
+auth.onAuthStateChanged(async u=>{clearInterval(zaman);
+ if(!u){perde.style.display='grid';yazi('Oynamak için Google hesabınla giriş yap. Kaydın hesabına bağlanır.');q('ggir').hidden=false;return}
+ q('ggir').hidden=true;yazi('Kaydın yükleniyor…');
+ try{const r=await fetch(await yol(u));if(!r.ok)throw 0;const k=await r.json(),sahip=al('_sahip'),baska=sahip&&sahip!==u.uid;
+  koy('_sahip',u.uid);
+  if(k&&(baska||String(k.ts)!==al('_es'))){koy('_es',k.ts);return yukle(k.j)}
+  if(!k&&baska){localStorage.removeItem(CFG.KEY+'_es');return yukle(null)}
+  await gonder(u);perde.style.display='none';
+  zaman=setInterval(()=>gonder(u).catch(()=>{}),30000);
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)gonder(u).catch(()=>{})});
+ }catch(e){yazi('Kayda ulaşılamadı. Sayfayı yenile; sürerse Firebase kurallarını kontrol et.')}});
+window.gToken=()=>auth.currentUser;
+})();
+</script>
 </body></html>
